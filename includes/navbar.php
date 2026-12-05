@@ -306,6 +306,59 @@ if (isset($pdo) && $pdo instanceof PDO) {
     background: #1f2937;
 }
 
+.live-search-results {
+    max-height: 360px;
+    margin-top: 10px;
+    overflow-y: auto;
+    border-top: 1px solid #e5e7eb;
+}
+
+.live-search-result {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 4px;
+    color: #111827;
+    text-decoration: none;
+}
+
+.live-search-result + .live-search-result {
+    border-top: 1px solid #f3f4f6;
+}
+
+.live-search-result:hover {
+    background: #f9fafb;
+}
+
+.live-search-image {
+    width: 44px;
+    height: 54px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    background: #f3f4f6;
+    object-fit: cover;
+}
+
+.live-search-product-name {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.live-search-price {
+    display: block;
+    margin-top: 4px;
+    color: #6b7280;
+    font-size: 12px;
+}
+
+.live-search-status {
+    margin: 0;
+    padding: 14px 4px;
+    color: #6b7280;
+    font-size: 13px;
+}
+
 
 /* =========================================
    ACCOUNT BUTTONS
@@ -611,6 +664,10 @@ if (isset($pdo) && $pdo instanceof PDO) {
                                 class="search-input"
                                 placeholder="Search products..."
                                 autocomplete="off"
+                                aria-controls="search-results"
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                                value="<?= htmlspecialchars((string) ($_GET['q'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                             >
 
 
@@ -622,6 +679,14 @@ if (isset($pdo) && $pdo instanceof PDO) {
                             </button>
 
                         </div>
+
+                        <div
+                            id="search-results"
+                            class="live-search-results"
+                            role="listbox"
+                            aria-label="Live search results"
+                            hidden
+                        ></div>
 
                     </form>
 
@@ -730,9 +795,112 @@ document.addEventListener(
         const searchInput =
             document.getElementById('site-search');
 
+        const searchResults =
+            document.getElementById('search-results');
 
         if (!searchToggle || !searchForm) {
             return;
+        }
+
+        let searchTimer;
+        let searchRequest = 0;
+
+        const showSearchMessage = function (message) {
+            searchResults.replaceChildren();
+
+            const status = document.createElement('p');
+            status.className = 'live-search-status';
+            status.textContent = message;
+            searchResults.appendChild(status);
+            searchResults.hidden = false;
+            searchInput.setAttribute('aria-expanded', 'true');
+        };
+
+        const renderSearchResults = function (products) {
+            searchResults.replaceChildren();
+
+            if (products.length === 0) {
+                showSearchMessage('No products found.');
+                return;
+            }
+
+            products.forEach((product) => {
+                const link = document.createElement('a');
+                link.className = 'live-search-result';
+                link.href = product.url;
+                link.setAttribute('role', 'option');
+                link.setAttribute('aria-selected', 'false');
+
+                const image = document.createElement('img');
+                image.className = 'live-search-image';
+                image.src = product.image;
+                image.alt = '';
+
+                const details = document.createElement('span');
+                const name = document.createElement('span');
+                name.className = 'live-search-product-name';
+                name.textContent = product.name;
+
+                const price = document.createElement('span');
+                price.className = 'live-search-price';
+                const displayPrice = product.sale_price ?? product.price;
+                price.textContent = 'PKR ' + Number(displayPrice).toLocaleString(
+                    undefined,
+                    { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                );
+
+                details.append(name, price);
+                link.append(image, details);
+                searchResults.appendChild(link);
+            });
+
+            searchResults.hidden = false;
+            searchInput.setAttribute('aria-expanded', 'true');
+        };
+
+        if (searchInput && searchResults) {
+            searchInput.addEventListener('input', function () {
+                window.clearTimeout(searchTimer);
+                const requestId = ++searchRequest;
+                const searchTerm = searchInput.value.trim();
+
+                if (searchTerm === '') {
+                    searchResults.replaceChildren();
+                    searchResults.hidden = true;
+                    searchInput.setAttribute('aria-expanded', 'false');
+                    return;
+                }
+
+                showSearchMessage('Searching...');
+
+                searchTimer = window.setTimeout(async function () {
+                    try {
+                        const url = new URL(
+                            '<?= BASE_URL ?>search-products.php',
+                            window.location.href
+                        );
+                        url.searchParams.set('q', searchTerm);
+
+                        const response = await fetch(url.toString(), {
+                            headers: { Accept: 'application/json' }
+                        });
+
+                        if (!response.ok) {
+                            throw new Error('Search request failed.');
+                        }
+
+                        const products = await response.json();
+
+                        if (requestId === searchRequest) {
+                            renderSearchResults(products);
+                        }
+                    } catch (error) {
+                        if (requestId === searchRequest) {
+                            showSearchMessage('Search is unavailable. Please try again.');
+                        }
+                    }
+                }, 250);
+            });
         }
 
 
@@ -767,11 +935,17 @@ document.addEventListener(
                 ) {
 
                     searchForm.classList.add('hidden');
+                    if (searchResults) {
+                        searchResults.hidden = true;
+                    }
 
                     searchToggle.setAttribute(
                         'aria-expanded',
                         'false'
                     );
+                    if (searchInput) {
+                        searchInput.setAttribute('aria-expanded', 'false');
+                    }
 
                 }
 

@@ -254,12 +254,19 @@
     cursor: pointer;
     transition:
         border-color 0.2s ease,
+        background-color 0.2s ease,
         color 0.2s ease;
 }
 
-.product-size-button:hover {
+.product-size-button:not(.selected):hover {
     border-color: #111827;
     color: #111827;
+}
+
+.product-size-button.selected {
+    border-color: #111827;
+    background: #111827;
+    color: #fff;
 }
 
 

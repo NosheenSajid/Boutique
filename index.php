@@ -152,21 +152,8 @@ $featuredProducts = $stmt->fetchAll();
                 </div>
 
 
-                <button
-                    type="button"
-                    class="carousel-prev"
-                    aria-label="Previous slide"
-                >
-                    ‹
-                </button>
-
-                <button
-                    type="button"
-                    class="carousel-next"
-                    aria-label="Next slide"
-                >
-                    ›
-                </button>
+            
+                
 
             </div>
 

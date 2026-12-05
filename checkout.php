@@ -15,6 +15,7 @@ foreach ($cartItems as $item) {
     $orderSummary[] = [
         'product_id' => (int) $item['product_id'],
         'name' => (string) $item['name'],
+        'size' => (string) ($item['size'] ?? 'S'),
         'qty' => $itemQuantity,
         'price' => $itemPrice,
     ];
@@ -113,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     product_id,
                     product_name,
                     product_price,
+                    size,
                     quantity,
                     subtotal
                 ) VALUES (
@@ -120,6 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     :product_id,
                     :product_name,
                     :product_price,
+                    :size,
                     :quantity,
                     :subtotal
                 )'
@@ -150,12 +153,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'product_id' => $item['product_id'],
                     'product_name' => $item['name'],
                     'product_price' => $item['price'],
+                    'size' => $item['size'],
                     'quantity' => $item['qty'],
                     'subtotal' => $item['price'] * $item['qty'],
                 ]);
             }
 
-            $pdo->prepare(
+            $deleteCart = $pdo->prepare(
                 'DELETE ci
                  FROM cart_items ci
                  INNER JOIN cart c ON c.id = ci.cart_id
@@ -165,7 +169,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ? 'c.user_id = :user_id'
                         : 'c.session_id = :session_id'
                 )
-            )->execute(
+            );
+
+            $deleteCart->execute(
                 isLoggedIn()
                     ? ['user_id' => (int) $_SESSION['user']['id']]
                     : ['session_id' => session_id()]

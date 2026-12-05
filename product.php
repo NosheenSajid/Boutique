@@ -12,8 +12,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $productId = (int) ($_POST['product_id'] ?? 0);
         $quantity = max(1, (int) ($_POST['quantity'] ?? 1));
+        $selectedSize = normalizeProductSize(
+            (string) ($_POST['selected_size'] ?? ''),
+            resolveProductSizes($productId)
+        );
 
-        addToCart($productId, $quantity);
+        if ($selectedSize === null) {
+            flash('error', 'Please select a valid size.');
+            redirect('product.php?id=' . $productId);
+        }
+
+        addToCart($productId, $quantity, $selectedSize);
 
         flash('success', 'Product added to cart.');
 
@@ -63,7 +72,7 @@ $product = null;
 if ($productId !== false && $productId !== null) {
 
     $stmt = $pdo->prepare(
-        'SELECT id, category_id, name, slug, description, price, sale_price, stock, sku, main_image, status
+        'SELECT id, category_id, name, slug, description, price, sale_price, stock, sizes, sku, main_image, status
          FROM products
          WHERE id = :id
          LIMIT 1'
@@ -78,7 +87,7 @@ if ($productId !== false && $productId !== null) {
 } elseif ($productSlug !== '') {
 
     $stmt = $pdo->prepare(
-        'SELECT id, category_id, name, slug, description, price, sale_price, stock, sku, main_image, status
+        'SELECT id, category_id, name, slug, description, price, sale_price, stock, sizes, sku, main_image, status
          FROM products
          WHERE slug = :slug
          LIMIT 1'
@@ -94,9 +103,11 @@ if ($productId !== false && $productId !== null) {
 
 $reviews = [];
 $averageRating = 0;
+$productSizes = ['S', 'M', 'L', 'XL'];
 
 
 if ($product) {
+    $productSizes = parseProductSizes((string) ($product['sizes'] ?? ''));
 
     $reviewsStmt = $pdo->prepare(
         'SELECT
@@ -307,13 +318,15 @@ $success = flash('success');
 
                     <div class="product-size-options">
 
-                        <?php foreach (['S', 'M', 'L', 'XL'] as $size): ?>
+                        <?php foreach ($productSizes as $size): ?>
 
                             <button
                                 type="button"
-                                class="product-size-button"
+                                class="product-size-button <?= $size === $productSizes[0] ? 'selected' : '' ?>"
+                                data-size="<?= htmlspecialchars((string) $size, ENT_QUOTES, 'UTF-8') ?>"
+                                aria-pressed="<?= $size === $productSizes[0] ? 'true' : 'false' ?>"
                             >
-                                <?= htmlspecialchars($size) ?>
+                                <?= htmlspecialchars((string) $size) ?>
                             </button>
 
                         <?php endforeach; ?>
@@ -346,6 +359,12 @@ $success = flash('success');
                             type="hidden"
                             name="quantity"
                             value="1"
+                        >
+
+                        <input
+                            type="hidden"
+                            name="selected_size"
+                            value="<?= htmlspecialchars((string) $productSizes[0], ENT_QUOTES, 'UTF-8') ?>"
                         >
 
                         <button
@@ -573,6 +592,35 @@ $success = flash('success');
     <?php endif; ?>
 
 </section>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const sizeButtons = document.querySelectorAll('.product-size-button');
+        const selectedInput = document.querySelector('input[name="selected_size"]');
+
+        if (!selectedInput || !sizeButtons.length) {
+            return;
+        }
+
+        sizeButtons.forEach((button) => {
+            button.addEventListener('click', function () {
+                const size = this.dataset.size;
+
+                if (!size) {
+                    return;
+                }
+
+                sizeButtons.forEach((item) => {
+                    const isSelected = item === button;
+                    item.classList.toggle('selected', isSelected);
+                    item.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+                });
+
+                selectedInput.value = size;
+            });
+        });
+    });
+</script>
 
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

@@ -170,7 +170,7 @@ $productId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if ($productId) {
     $stmt = $pdo->prepare(
         'SELECT id, category_id, name, slug, description, price,
-                sale_price, stock, sku, main_image, status
+                sale_price, stock, sizes, sku, main_image, status
          FROM products
          WHERE id = :id
          LIMIT 1'
@@ -233,6 +233,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_POST['stock'] ?? null,
             FILTER_VALIDATE_INT
         );
+
+        $sizes = trim((string) ($_POST['sizes'] ?? ''));
+        $sizes = implode(
+            ',',
+            array_values(
+                array_unique(
+                    array_filter(
+                        array_map(
+                            static fn (string $size): string => strtoupper(trim($size)),
+                            preg_split('/[\s,|]+/', $sizes, -1, PREG_SPLIT_NO_EMPTY) ?: []
+                        )
+                    )
+                )
+            )
+        );
+
+        if ($sizes === '') {
+            $sizes = 'S,M,L,XL';
+        }
 
         $sku = trim((string) ($_POST['sku'] ?? ''));
         $image = trim((string) ($_POST['main_image'] ?? ''));
@@ -333,6 +352,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'price' => $price,
             'sale_price' => $salePrice,
             'stock' => $stock,
+            'sizes' => $sizes,
             'sku' => $sku !== '' ? $sku : null,
             'main_image' => $image !== '' ? $image : null,
             'status' => $status,
@@ -350,6 +370,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     price = :price,
                     sale_price = :sale_price,
                     stock = :stock,
+                    sizes = :sizes,
                     sku = :sku,
                     main_image = :main_image,
                     status = :status,
@@ -364,10 +385,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare(
                 'INSERT INTO products (
                     category_id, name, slug, description, price,
-                    sale_price, stock, sku, main_image, status
+                    sale_price, stock, sizes, sku, main_image, status
                  ) VALUES (
                     :category_id, :name, :slug, :description, :price,
-                    :sale_price, :stock, :sku, :main_image, :status
+                    :sale_price, :stock, :sizes, :sku, :main_image, :status
                  )'
             );
 
@@ -387,7 +408,7 @@ $categories = $pdo->query(
 
 $products = $pdo->query(
     'SELECT p.id, p.name, p.price, p.sale_price, p.stock,
-            p.sku, p.main_image, p.status,
+            p.sizes, p.sku, p.main_image, p.status,
             c.name AS category_name
      FROM products p
      LEFT JOIN categories c ON c.id = p.category_id
@@ -574,6 +595,22 @@ $success = flash('success');
                                 ENT_QUOTES,
                                 'UTF-8'
                             ) ?>"
+                        >
+                    </div>
+
+                    <div class="product-form-group">
+                        <label for="product-sizes">Available Sizes</label>
+
+                        <input
+                            id="product-sizes"
+                            type="text"
+                            name="sizes"
+                            value="<?= htmlspecialchars(
+                                (string) ($editingProduct['sizes'] ?? 'S,M,L,XL'),
+                                ENT_QUOTES,
+                                'UTF-8'
+                            ) ?>"
+                            placeholder="S, M, L, XL"
                         >
                     </div>
 

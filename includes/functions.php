@@ -140,6 +140,139 @@ function ensureProductReviewsTable(): void
     );
 }
 
+function parseProductSizes(?string $sizes): array
+{
+    $raw = trim((string) ($sizes ?? ''));
+
+    if ($raw === '') {
+        return ['S', 'M', 'L', 'XL'];
+    }
+
+    $parts = preg_split('/[\s,|]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $normalized = [];
+
+    foreach ($parts as $part) {
+        $size = strtoupper(trim((string) $part));
+
+        if ($size === '' || in_array($size, $normalized, true)) {
+            continue;
+        }
+
+        $normalized[] = $size;
+    }
+
+    return $normalized !== [] ? $normalized : ['S', 'M', 'L', 'XL'];
+}
+
+function normalizeProductSize(?string $size, array $availableSizes = []): ?string
+{
+    $candidate = trim((string) ($size ?? ''));
+
+    if ($candidate === '') {
+        return $availableSizes !== [] ? $availableSizes[0] : null;
+    }
+
+    $normalized = strtoupper($candidate);
+
+    if ($availableSizes === []) {
+        return $normalized;
+    }
+
+    foreach ($availableSizes as $availableSize) {
+        if (strtoupper((string) $availableSize) === $normalized) {
+            return strtoupper((string) $availableSize);
+        }
+    }
+
+    return $normalized;
+}
+
+function resolveProductSizes(int $productId): array
+{
+    global $pdo;
+
+    if ($productId <= 0) {
+        return ['S', 'M', 'L', 'XL'];
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT sizes FROM products WHERE id = :id LIMIT 1'
+    );
+    $stmt->execute(['id' => $productId]);
+    $product = $stmt->fetch();
+
+    return parseProductSizes($product['sizes'] ?? null);
+}
+
+function ensureProductSizeSupport(): void
+{
+    global $pdo;
+
+    $columnChecks = [
+        'products' => [
+            'sizes' => 'VARCHAR(255) NOT NULL DEFAULT "S,M,L,XL"',
+        ],
+        'cart_items' => [
+            'size' => 'VARCHAR(20) NOT NULL DEFAULT "M"',
+        ],
+        'order_items' => [
+            'size' => 'VARCHAR(20) DEFAULT NULL',
+        ],
+    ];
+
+    foreach ($columnChecks as $table => $columns) {
+        foreach ($columns as $columnName => $columnDefinition) {
+            $escapedColumnName = str_replace("'", "\\'", $columnName);
+            $columnCheck = $pdo->query(
+                'SHOW COLUMNS FROM ' . $table . ' LIKE \'' . $escapedColumnName . '\''
+            );
+
+            if ($columnCheck->fetch()) {
+                continue;
+            }
+
+            $pdo->exec(
+                'ALTER TABLE ' . $table . ' ADD COLUMN ' . $columnName . ' ' . $columnDefinition
+            );
+        }
+    }
+
+    $existingUniqueKeys = $pdo->query('SHOW INDEX FROM cart_items')->fetchAll();
+    $hasSizeUnique = false;
+
+    foreach ($existingUniqueKeys as $index) {
+        if (($index['Key_name'] ?? '') === 'unique_cart_product_size') {
+            $hasSizeUnique = true;
+            break;
+        }
+    }
+
+    if (!$hasSizeUnique) {
+        $existingCartIndex = $pdo->query(
+            "SHOW INDEX FROM cart_items WHERE Key_name = 'unique_cart_product'"
+        )->fetch();
+
+        if ($existingCartIndex) {
+            $pdo->exec('ALTER TABLE cart_items DROP FOREIGN KEY fk_cart_items_cart');
+            $pdo->exec('ALTER TABLE cart_items DROP FOREIGN KEY fk_cart_items_product');
+            $pdo->exec('ALTER TABLE cart_items DROP INDEX unique_cart_product');
+        }
+
+        $pdo->exec(
+            'ALTER TABLE cart_items ADD UNIQUE KEY unique_cart_product_size (cart_id, product_id, size)'
+        );
+
+        if ($existingCartIndex) {
+            $pdo->exec(
+                'ALTER TABLE cart_items ADD CONSTRAINT fk_cart_items_cart FOREIGN KEY (cart_id) REFERENCES cart(id) ON DELETE CASCADE ON UPDATE CASCADE'
+            );
+            $pdo->exec(
+                'ALTER TABLE cart_items ADD CONSTRAINT fk_cart_items_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE ON UPDATE CASCADE'
+            );
+        }
+    }
+}
+
 function createPasswordResetToken(string $email): ?string
 {
     global $pdo;
@@ -416,7 +549,7 @@ function getCurrentCartId(): int
     return (int) $pdo->lastInsertId();
 }
 
-function addToCart(int $productId, int $quantity = 1): bool
+function addToCart(int $productId, int $quantity = 1, ?string $size = null): bool
 {
     global $pdo;
 
@@ -424,18 +557,30 @@ function addToCart(int $productId, int $quantity = 1): bool
         return false;
     }
 
+    $resolvedSize = normalizeProductSize($size, resolveProductSizes($productId));
     $cartId = getCurrentCartId();
 
-    $stmt = $pdo->prepare('SELECT id, quantity FROM cart_items WHERE cart_id = :cart_id AND product_id = :product_id LIMIT 1');
+    $stmt = $pdo->prepare(
+        'SELECT id, quantity FROM cart_items
+         WHERE cart_id = :cart_id
+         AND product_id = :product_id
+         AND size = :size
+         LIMIT 1'
+    );
     $stmt->execute([
         'cart_id' => $cartId,
         'product_id' => $productId,
+        'size' => $resolvedSize,
     ]);
     $item = $stmt->fetch();
 
     if ($item) {
         $newQty = (int) $item['quantity'] + $quantity;
-        $stmt = $pdo->prepare('UPDATE cart_items SET quantity = :quantity, updated_at = NOW() WHERE id = :id');
+        $stmt = $pdo->prepare(
+            'UPDATE cart_items
+             SET quantity = :quantity, updated_at = NOW()
+             WHERE id = :id'
+        );
         $stmt->execute([
             'quantity' => $newQty,
             'id' => (int) $item['id'],
@@ -443,39 +588,55 @@ function addToCart(int $productId, int $quantity = 1): bool
         return true;
     }
 
-    $stmt = $pdo->prepare('INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (:cart_id, :product_id, :quantity)');
+    $stmt = $pdo->prepare(
+        'INSERT INTO cart_items (cart_id, product_id, size, quantity)
+         VALUES (:cart_id, :product_id, :size, :quantity)'
+    );
     $stmt->execute([
         'cart_id' => $cartId,
         'product_id' => $productId,
+        'size' => $resolvedSize,
         'quantity' => $quantity,
     ]);
 
     return true;
 }
 
-function setCartQuantity(int $productId, int $quantity): bool
+function setCartQuantity(int $productId, int $quantity, ?string $size = null): bool
 {
     global $pdo;
 
     if ($productId <= 0 || $quantity <= 0) {
-        removeFromCart($productId);
+        removeFromCart($productId, $size);
         return false;
     }
 
+    $resolvedSize = normalizeProductSize($size, resolveProductSizes($productId));
     $cartId = getCurrentCartId();
 
-    $stmt = $pdo->prepare('SELECT id FROM cart_items WHERE cart_id = :cart_id AND product_id = :product_id LIMIT 1');
+    $stmt = $pdo->prepare(
+        'SELECT id FROM cart_items
+         WHERE cart_id = :cart_id
+         AND product_id = :product_id
+         AND size = :size
+         LIMIT 1'
+    );
     $stmt->execute([
         'cart_id' => $cartId,
         'product_id' => $productId,
+        'size' => $resolvedSize,
     ]);
     $item = $stmt->fetch();
 
     if (!$item) {
-        return addToCart($productId, $quantity);
+        return addToCart($productId, $quantity, $resolvedSize);
     }
 
-    $stmt = $pdo->prepare('UPDATE cart_items SET quantity = :quantity, updated_at = NOW() WHERE id = :id');
+    $stmt = $pdo->prepare(
+        'UPDATE cart_items
+         SET quantity = :quantity, updated_at = NOW()
+         WHERE id = :id'
+    );
     $stmt->execute([
         'quantity' => $quantity,
         'id' => (int) $item['id'],
@@ -484,14 +645,23 @@ function setCartQuantity(int $productId, int $quantity): bool
     return true;
 }
 
-function removeFromCart(int $productId): void
+function removeFromCart(int $productId, ?string $size = null): void
 {
     global $pdo;
 
-    $stmt = $pdo->prepare('DELETE ci FROM cart_items ci INNER JOIN cart c ON c.id = ci.cart_id WHERE c.id = :cart_id AND ci.product_id = :product_id');
+    $resolvedSize = normalizeProductSize($size, resolveProductSizes($productId));
+
+    $stmt = $pdo->prepare(
+        'DELETE ci FROM cart_items ci
+         INNER JOIN cart c ON c.id = ci.cart_id
+         WHERE c.id = :cart_id
+         AND ci.product_id = :product_id
+         AND ci.size = :size'
+    );
     $stmt->execute([
         'cart_id' => getCurrentCartId(),
         'product_id' => $productId,
+        'size' => $resolvedSize,
     ]);
 }
 
@@ -502,7 +672,7 @@ function getCartItems(): array
     $cartId = getCurrentCartId();
 
     $stmt = $pdo->prepare(
-        'SELECT ci.id AS cart_item_id, ci.product_id, ci.quantity, p.name, p.price, p.sale_price, p.main_image
+        'SELECT ci.id AS cart_item_id, ci.product_id, ci.size, ci.quantity, p.name, p.price, p.sale_price, p.main_image
          FROM cart_items ci
          INNER JOIN products p ON p.id = ci.product_id
          WHERE ci.cart_id = :cart_id

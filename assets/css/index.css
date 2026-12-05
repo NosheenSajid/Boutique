@@ -620,3 +620,40 @@
     }
 }
 
+
+@media (max-width: 1023px) {
+
+    .carousel-slides {
+        min-height: 0;
+    }
+
+    .slide {
+        position: relative;
+        display: none;
+    }
+
+    .slide.active {
+        display: block;
+    }
+
+    .hero-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+        padding-bottom: 72px;
+    }
+
+    .hero-image-wrapper {
+        order: -1;
+    }
+
+    .carousel-dots {
+        bottom: 22px;
+    }
+
+    .carousel-prev,
+    .carousel-next {
+        top: auto;
+        bottom: 12px;
+        transform: none;
+    }
+}

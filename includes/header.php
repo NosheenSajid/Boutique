@@ -13,6 +13,8 @@ if (session_status() === PHP_SESSION_NONE) {
 
 ob_start();
 
+ensureProductSizeSupport();
+
 ?>
 
 <!DOCTYPE html>

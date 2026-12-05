@@ -7,9 +7,10 @@ require_once __DIR__ . '/includes/header.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['remove_from_cart'])) {
         $productId = (int) ($_POST['product_id'] ?? 0);
+        $size = trim((string) ($_POST['size'] ?? ''));
 
         if ($productId > 0) {
-            removeFromCart($productId);
+            removeFromCart($productId, $size !== '' ? $size : null);
             flash('success', 'Item removed from cart.');
         }
 
@@ -18,10 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (isset($_POST['update_cart_quantity'])) {
         $productId = (int) ($_POST['product_id'] ?? 0);
+        $size = trim((string) ($_POST['size'] ?? ''));
         $qty = max(1, (int) ($_POST['quantity'] ?? 1));
 
         if ($productId > 0) {
-            setCartQuantity($productId, $qty);
+            setCartQuantity($productId, $qty, $size !== '' ? $size : null);
         }
 
         redirect('cart.php');
@@ -38,6 +40,7 @@ foreach ($cartItems as $item) {
 
 $shipping = $subtotal > 0 ? 500 : 0;
 $total = $subtotal + $shipping;
+$successMessage = flash('success');
 
 ?>
 
@@ -63,6 +66,12 @@ $total = $subtotal + $shipping;
             </h1>
 
         </div>
+
+        <?php if ($successMessage): ?>
+            <div class="cart-notice" role="status" aria-live="polite">
+                <?= htmlspecialchars($successMessage, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
 
 
         <!-- =========================================
@@ -136,6 +145,11 @@ $total = $subtotal + $shipping;
                                             <?= (int) $item['quantity'] ?>
                                         </p>
 
+                                        <p class="cart-item-size">
+                                            Size:
+                                            <?= htmlspecialchars((string) ($item['size'] ?? 'M'), ENT_QUOTES, 'UTF-8') ?>
+                                        </p>
+
                                     </div>
 
 
@@ -151,6 +165,12 @@ $total = $subtotal + $shipping;
                                             type="hidden"
                                             name="product_id"
                                             value="<?= (int) $item['product_id'] ?>"
+                                        >
+
+                                        <input
+                                            type="hidden"
+                                            name="size"
+                                            value="<?= htmlspecialchars((string) ($item['size'] ?? 'S'), ENT_QUOTES, 'UTF-8') ?>"
                                         >
 
                                         <button
@@ -192,6 +212,12 @@ $total = $subtotal + $shipping;
 
                                             <input
                                                 type="hidden"
+                                                name="size"
+                                                value="<?= htmlspecialchars((string) ($item['size'] ?? 'S'), ENT_QUOTES, 'UTF-8') ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
                                                 name="quantity"
                                                 value="<?= max(1, (int) $item['quantity'] - 1) ?>"
                                             >
@@ -227,6 +253,12 @@ $total = $subtotal + $shipping;
                                                 type="hidden"
                                                 name="product_id"
                                                 value="<?= (int) $item['product_id'] ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="size"
+                                                value="<?= htmlspecialchars((string) ($item['size'] ?? 'S'), ENT_QUOTES, 'UTF-8') ?>"
                                             >
 
                                             <input
@@ -366,6 +398,5 @@ $total = $subtotal + $shipping;
     </div>
 
 </section>
-
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

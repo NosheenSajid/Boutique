@@ -6,9 +6,16 @@ require_once __DIR__ . '/../includes/admin-header.php';
 
 ensureAdminPasswordResetTable();
 
-if (isAdminLoggedIn()) {
+$requestToken = trim((string) ($_GET['token'] ?? $_POST['token'] ?? ''));
+
+if (isAdminLoggedIn() && $requestToken === '') {
     redirect('admin/admin-dashboard.php');
 }
+
+$baseHost = strtolower((string) parse_url(BASE_URL, PHP_URL_HOST));
+$remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+$isLocalDevelopment = in_array($baseHost, ['localhost', '127.0.0.1', '::1'], true)
+    && in_array($remoteAddress, ['127.0.0.1', '::1'], true);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -18,6 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = (string) ($_POST['password'] ?? '');
     $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
     $csrfToken = (string) ($_POST['csrf_token'] ?? '');
+
+    if ($action === 'request') {
+        flash('reset_link', '');
+    }
 
     if (!verifyCsrf($csrfToken)) {
 
@@ -29,22 +40,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             flash('error', 'Please enter a valid email address.');
 
+        } elseif (!$isLocalDevelopment) {
+
+            flash('error', 'Password reset email delivery is not configured. Please contact the store administrator.');
+
         } else {
 
             $tokenValue = createAdminPasswordResetToken($email);
 
             if ($tokenValue !== null) {
                 flash(
-                    'success',
-                    'Password reset instructions have been sent to your email.'
+                    'reset_link',
+                    BASE_URL . 'admin/admin-forgot-password.php?token=' . urlencode($tokenValue)
                 );
             } else {
-                flash(
-                    'success',
-                    'If the admin account exists, a reset link was generated for it.'
-                );
+                flash('reset_link', '');
             }
 
+            flash('success', 'If an admin account exists for that email, a local reset link is available below.');
             redirect('admin/admin-forgot-password.php');
         }
 
@@ -87,6 +100,11 @@ $resetData = $resetToken !== ''
 
 $successMessage = flash('success');
 $errorMessage = flash('error');
+$resetLink = flash('reset_link');
+
+if ($resetToken !== '' && $resetData === null) {
+    $errorMessage = 'This reset link is invalid or expired. Request a new link and try again.';
+}
 
 ?>
 
@@ -126,6 +144,18 @@ $errorMessage = flash('error');
                 <div class="reset-message reset-success">
                     <?= htmlspecialchars($successMessage) ?>
                 </div>
+            <?php endif; ?>
+
+            <?php if ($resetLink !== null && $resetLink !== ''): ?>
+                <p class="reset-link-help">
+                    For local development, open this reset link:
+                </p>
+                <a
+                    class="reset-link"
+                    href="<?= htmlspecialchars($resetLink, ENT_QUOTES, 'UTF-8') ?>"
+                >
+                    Open admin password reset form
+                </a>
             <?php endif; ?>
 
             <?php if ($resetData): ?>

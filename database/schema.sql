@@ -51,6 +51,7 @@ CREATE TABLE products (
     price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     sale_price DECIMAL(10,2) DEFAULT NULL,
     stock INT UNSIGNED NOT NULL DEFAULT 0,
+    sizes VARCHAR(255) NOT NULL DEFAULT 'S,M,L,XL',
     sku VARCHAR(100) UNIQUE DEFAULT NULL,
     main_image VARCHAR(255) DEFAULT NULL,
     status TINYINT(1) NOT NULL DEFAULT 1,
@@ -106,6 +107,7 @@ CREATE TABLE cart_items (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     cart_id INT UNSIGNED NOT NULL,
     product_id INT UNSIGNED NOT NULL,
+    size VARCHAR(20) NOT NULL DEFAULT 'M',
     quantity INT UNSIGNED NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -123,7 +125,7 @@ CREATE TABLE cart_items (
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
-    UNIQUE KEY unique_cart_product (cart_id, product_id)
+    UNIQUE KEY unique_cart_product_size (cart_id, product_id, size)
 ) ENGINE=InnoDB;
 
 CREATE TABLE wishlists (
@@ -230,6 +232,7 @@ CREATE TABLE order_items (
 
     product_name VARCHAR(200) NOT NULL,
     product_price DECIMAL(10,2) NOT NULL,
+    size VARCHAR(20) DEFAULT NULL,
     quantity INT UNSIGNED NOT NULL DEFAULT 1,
     subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
 

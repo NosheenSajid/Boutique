@@ -4,9 +4,16 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/header.php';
 ensurePasswordResetTable();
 
-if (isLoggedIn()) {
+$requestToken = trim((string) ($_GET['token'] ?? $_POST['token'] ?? ''));
+
+if (isLoggedIn() && $requestToken === '') {
     redirect('account.php');
 }
+
+$baseHost = strtolower((string) parse_url(BASE_URL, PHP_URL_HOST));
+$remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+$isLocalDevelopment = in_array($baseHost, ['localhost', '127.0.0.1', '::1'], true)
+    && in_array($remoteAddress, ['127.0.0.1', '::1'], true);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? 'request';
@@ -16,18 +23,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
     $csrfToken = (string) ($_POST['csrf_token'] ?? '');
 
+    if ($action === 'request') {
+        flash('reset_link', '');
+    }
+
     if (!verifyCsrf($csrfToken)) {
         flash('error', 'Security token expired. Please try again.');
     } elseif ($action === 'request') {
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             flash('error', 'Please enter a valid email address.');
+        } elseif (!$isLocalDevelopment) {
+            flash('error', 'Password reset email delivery is not configured. Please contact the store administrator.');
         } else {
             $tokenValue = createPasswordResetToken($email);
+
             if ($tokenValue !== null) {
-                flash('success', 'Password reset instructions have been sent to your email.');
+                flash('reset_link', BASE_URL . 'forgot-password.php?token=' . urlencode($tokenValue));
             } else {
-                flash('success', 'If the account exists, a reset link was generated for it.');
+                flash('reset_link', '');
             }
+
+            flash('success', 'If an account exists for that email, a local reset link is available below.');
             redirect('forgot-password.php');
         }
     } elseif ($action === 'reset') {
@@ -67,6 +83,11 @@ $resetToken = trim((string) ($_GET['token'] ?? ''));
 $resetData = $resetToken !== '' ? getPasswordResetToken($resetToken) : null;
 $successMessage = flash('success');
 $errorMessage = flash('error');
+$resetLink = flash('reset_link');
+
+if ($resetToken !== '' && $resetData === null) {
+    $errorMessage = 'This reset link is invalid or expired. Request a new link and try again.';
+}
 ?>
 
 
@@ -100,6 +121,18 @@ $errorMessage = flash('error');
                     <div class="forgot-success">
                         <?= htmlspecialchars($successMessage) ?>
                     </div>
+                <?php endif; ?>
+
+                <?php if ($resetLink !== null && $resetLink !== ''): ?>
+                    <p class="forgot-reset-link-help">
+                        For local development, open this reset link:
+                    </p>
+                    <a
+                        class="forgot-reset-link"
+                        href="<?= htmlspecialchars($resetLink, ENT_QUOTES, 'UTF-8') ?>"
+                    >
+                        Open password reset form
+                    </a>
                 <?php endif; ?>
 
                 <?php if ($resetData): ?>

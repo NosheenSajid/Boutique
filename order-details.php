@@ -18,7 +18,7 @@ if (!$order) {
     redirect('orders.php');
 }
 
-$itemsStmt = $pdo->prepare('SELECT oi.product_name AS name, oi.product_price AS price, oi.quantity AS qty, p.main_image FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = :order_id ORDER BY oi.id ASC');
+$itemsStmt = $pdo->prepare('SELECT oi.product_name AS name, oi.product_price AS price, oi.size, oi.quantity AS qty, p.main_image FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = :order_id ORDER BY oi.id ASC');
 $itemsStmt->execute(['order_id' => $orderId]);
 $orderItems = $itemsStmt->fetchAll();
 
@@ -67,6 +67,12 @@ $total = (float) $order['total'];
                             <p class="order-item-quantity">
                                 Qty: <?= htmlspecialchars((string) $item['qty']) ?>
                             </p>
+
+                            <?php if (!empty($item['size'])): ?>
+                                <p class="order-item-size">
+                                    Size: <?= htmlspecialchars((string) $item['size']) ?>
+                                </p>
+                            <?php endif; ?>
                         </div>
 
                         <p class="order-item-price">
