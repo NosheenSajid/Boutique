@@ -1,4 +1,4 @@
-# Clothing Store
+# Boutique Clothing Store
 
 A self-hosted PHP and MySQL clothing store with a customer storefront and an administrative dashboard. The project brings product browsing, shopping, checkout, customer accounts, and store operations together in one codebase.
 
